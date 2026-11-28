@@ -3,7 +3,7 @@ BeforeAll {
     $stubs = @{
         'Get-AzContext'              = 'param()'
         'Get-AzResource'             = 'param($ResourceGroupName, $TagName, $TagValue)'
-        'Get-AzResourceGroup'        = 'param($Name)'
+        'Get-AzResourceGroup'        = 'param($Name, $Tag)'
         'Remove-AzResourceGroup'     = 'param($Name, [switch]$Force)'
         'Get-AzDiagnosticSetting'    = 'param($ResourceId)'
         'Remove-AzDiagnosticSetting' = 'param($ResourceId, $Name)'
@@ -119,6 +119,44 @@ Describe 'Invoke-StopDemoRun' {
         $code = Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1 | Select-Object -Last 1
         $code | Should -Be 0
         Test-Path (Join-Path $script:out 'run.json') | Should -BeFalse
+    }
+
+    It 'finds a run without run.json by its tag and deletes it when the configured subscription guard passes' {
+        Mock Get-AzResourceGroup { if ($Tag) { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } } elseif ($script:RgGone) { throw 'ResourceGroupNotFound: Resource group could not be found.' } else { [pscustomobject]@{ Location = 'swedencentral' } } }
+        $code = Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1 | Select-Object -Last 1
+        $code | Should -Be 0
+        Should -Invoke Remove-AzResourceGroup -Times 1 -Exactly -ParameterFilter { $Name -eq 'rg-gnp-202611181805' }
+    }
+
+    It 'deletes nothing for a run found only by tag when the configured subscription differs' {
+        Mock Get-AzResourceGroup { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } }
+        Mock Get-DemoExpectedSubscriptionId { [guid]::NewGuid().ToString() }
+        $code = Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1 | Select-Object -Last 1
+        $code | Should -Be 1
+        Should -Invoke Remove-AzResourceGroup -Times 0 -Exactly
+    }
+
+    It 'deletes nothing for a run found only by tag when no demo subscription is configured' {
+        Mock Get-AzResourceGroup { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } }
+        Mock Get-DemoExpectedSubscriptionId { '' }
+        $code = Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1 | Select-Object -Last 1
+        $code | Should -Be 1
+        Should -Invoke Remove-AzResourceGroup -Times 0 -Exactly
+    }
+
+    It 'exits 1 and lists the run ids when several tagged runs exist' {
+        Mock Get-AzResourceGroup { @([pscustomobject]@{ Tags = @{ runId = '202611181805' } }, [pscustomobject]@{ Tags = @{ runId = '202611190000' } }) }
+        $out = @(Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1)
+        $out[-1] | Should -Be 1
+        ($out | Out-String) | Should -Match '202611181805, 202611190000'
+        Should -Invoke Remove-AzResourceGroup -Times 0 -Exactly
+    }
+
+    It 'exits 1 with the current message when no tagged run exists' {
+        Mock Get-AzResourceGroup { @() }
+        $out = @(Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1)
+        $out[-1] | Should -Be 1
+        ($out | Out-String) | Should -Match 'No -RunId given and no run.json found'
     }
 
     It 'deletes the generated SSH key pair after a clean teardown' {

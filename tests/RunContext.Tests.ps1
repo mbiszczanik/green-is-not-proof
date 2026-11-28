@@ -102,3 +102,38 @@ Describe 'Test-DemoResourceGroup' {
         }
     }
 }
+
+Describe 'Resolve-DemoRunId' {
+    BeforeAll { Set-Item function:global:Get-AzResourceGroup -Value ([scriptblock]::Create('param($Name, $Tag)')) }
+    AfterAll { Remove-Item function:global:Get-AzResourceGroup -ErrorAction SilentlyContinue }
+    BeforeEach {
+        $script:Empty = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        function script:New-Group([string]$Id) { [pscustomobject]@{ ResourceGroupName = "rg-gnp-$Id"; Tags = @{ project = 'green-is-not-proof'; runId = $Id } } }
+    }
+
+    It 'uses -RunId without any lookup' {
+        Mock Get-AzResourceGroup { throw 'must not be called' }
+        Resolve-DemoRunId -OutDir $script:Empty -RunId '202611181805' | Should -Be '202611181805'
+        Should -Invoke Get-AzResourceGroup -Times 0 -Exactly
+    }
+    It 'uses run.json before any tag lookup' {
+        $null = New-Item -ItemType Directory -Path $script:Empty
+        @{ RunId = '202611181805' } | ConvertTo-Json | Set-Content (Join-Path $script:Empty 'run.json')
+        Mock Get-AzResourceGroup { throw 'must not be called' }
+        Resolve-DemoRunId -OutDir $script:Empty | Should -Be '202611181805'
+        Should -Invoke Get-AzResourceGroup -Times 0 -Exactly
+    }
+    It 'uses the runId tag when exactly one tagged run exists' {
+        Mock Get-AzResourceGroup { New-Group '202611181805' }
+        Resolve-DemoRunId -OutDir $script:Empty | Should -Be '202611181805'
+        Should -Invoke Get-AzResourceGroup -Times 1 -Exactly -ParameterFilter { $Tag.project -eq 'green-is-not-proof' }
+    }
+    It 'throws and lists the run ids when several tagged runs exist' {
+        Mock Get-AzResourceGroup { New-Group '202611181805'; New-Group '202611190000' }
+        { Resolve-DemoRunId -OutDir $script:Empty } | Should -Throw '*202611181805, 202611190000*'
+    }
+    It 'throws the current message when no tagged run exists' {
+        Mock Get-AzResourceGroup { @() }
+        { Resolve-DemoRunId -OutDir $script:Empty } | Should -Throw 'No -RunId given and no run.json found'
+    }
+}
