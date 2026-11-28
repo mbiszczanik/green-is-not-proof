@@ -95,6 +95,7 @@ Describe 'Invoke-StartDemoRun' {
         $text = $res | Out-String
         $text | Should -Match 'sub-demo-test'
         $text | Should -Not -Match $script:Sub
+        $text | Should -Match '<sub>'
         (Get-Content (Join-Path $script:out 'run.json') -Raw | ConvertFrom-Json).SubscriptionId | Should -Be $script:Sub
     }
 

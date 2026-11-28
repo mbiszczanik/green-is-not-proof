@@ -129,19 +129,25 @@ Describe 'Invoke-StopDemoRun' {
     }
 
     It 'deletes nothing for a run found only by tag when the configured subscription differs' {
-        Mock Get-AzResourceGroup { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } }
+        Mock Get-AzResourceGroup { $(if ($Tag) { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } } else { [pscustomobject]@{ Location = 'swedencentral' } }) }
         Mock Get-DemoExpectedSubscriptionId { [guid]::NewGuid().ToString() }
-        $code = Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1 | Select-Object -Last 1
-        $code | Should -Be 1
+        $out = @(Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1)
+        $out[-1] | Should -Be 1
+        ($out | Out-String) | Should -Match 'not the demo subscription'
         Should -Invoke Remove-AzResourceGroup -Times 0 -Exactly
+        Should -Invoke Get-AzResource -Times 0 -Exactly
+        Should -Invoke New-AzStorageAccount -Times 0 -Exactly
     }
 
     It 'deletes nothing for a run found only by tag when no demo subscription is configured' {
-        Mock Get-AzResourceGroup { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } }
+        Mock Get-AzResourceGroup { $(if ($Tag) { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } } else { [pscustomobject]@{ Location = 'swedencentral' } }) }
         Mock Get-DemoExpectedSubscriptionId { '' }
-        $code = Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1 | Select-Object -Last 1
-        $code | Should -Be 1
+        $out = @(Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1)
+        $out[-1] | Should -Be 1
+        ($out | Out-String) | Should -Match 'not configured'
         Should -Invoke Remove-AzResourceGroup -Times 0 -Exactly
+        Should -Invoke Get-AzResource -Times 0 -Exactly
+        Should -Invoke New-AzStorageAccount -Times 0 -Exactly
     }
 
     It 'exits 1 and lists the run ids when several tagged runs exist' {
