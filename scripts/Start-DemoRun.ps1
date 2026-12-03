@@ -7,7 +7,7 @@ scripts/New-RogueResource.ps1 adds later), resource group, then one deployment o
 (Log Analytics workspace, storage account with a blob diagnostic setting, VNet with subnet snet-app).
 That deployment's record is demo 0's expected inventory. run.json holds raw ids (out/ is gitignored);
 console output masks the subscription id. The current subscription must match GNP_SUBSCRIPTION_ID or
-~/.config/green-is-not-proof/subscription.txt, and a leftover out/run.json from an untorn run stops the start.
+~/.config/green-is-not-proof/subscription.txt, or -UseCurrentSubscription opts in to the current one (refused if a configured one differs), and a leftover out/run.json from an untorn run stops the start.
 Needs the Bicep CLI on PATH.
 .EXAMPLE
 ./scripts/Start-DemoRun.ps1 -Location swedencentral
@@ -16,7 +16,8 @@ Needs the Bicep CLI on PATH.
 param(
     [string]$Location = 'swedencentral',
     [string]$RunId,
-    [string]$OutDir
+    [string]$OutDir,
+    [switch]$UseCurrentSubscription
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -37,7 +38,8 @@ function Invoke-StartDemoRun {
     param(
         [string]$Location = 'swedencentral',
         [string]$RunId,
-        [Parameter(Mandatory)][string]$OutDir
+        [Parameter(Mandatory)][string]$OutDir,
+        [switch]$UseCurrentSubscription
     )
     $sub = ''
     $run = $null
@@ -45,7 +47,17 @@ function Invoke-StartDemoRun {
         $ctx = Get-AzContext
         if (-not $ctx) { Write-Host 'Run Connect-AzAccount first'; return 1 }
         $sub = $ctx.Subscription.Id
-        Assert-DemoSubscription -Expected (Get-DemoExpectedSubscriptionId) -Current $sub
+        $expected = Get-DemoExpectedSubscriptionId
+        if ($UseCurrentSubscription) {
+            if ($expected -and $expected -ne $sub) {
+                throw "Current subscription '$($ctx.Subscription.Name)' ($sub) differs from the configured demo subscription ($expected). Run Set-AzContext, or change or remove the configured one."
+            }
+            Write-Host (ConvertTo-SafeText -Text "Using the current subscription '$($ctx.Subscription.Name)' ($sub) as the demo subscription for this run" -SubscriptionId $sub)
+        }
+        elseif (-not $expected) {
+            throw 'Demo subscription not configured. Set GNP_SUBSCRIPTION_ID or ~/.config/green-is-not-proof/subscription.txt, or pass -UseCurrentSubscription.'
+        }
+        else { Assert-DemoSubscription -Expected $expected -Current $sub }
         if (-not $RunId) { $RunId = New-DemoRunId }
         if ($RunId -notmatch '^\d{12}$') { throw "RunId must be 12 digits (yyyyMMddHHmm), got '$RunId'" }
         $runFile = Join-Path $OutDir 'run.json'
@@ -94,6 +106,6 @@ function Invoke-StartDemoRun {
 
 if ($MyInvocation.InvocationName -ne '.') {
     if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot '../out' }
-    $code = Invoke-StartDemoRun -Location $Location -RunId $RunId -OutDir $OutDir
+    $code = Invoke-StartDemoRun -Location $Location -RunId $RunId -OutDir $OutDir -UseCurrentSubscription:$UseCurrentSubscription
     if ($code -ne 0) { exit 1 }
 }

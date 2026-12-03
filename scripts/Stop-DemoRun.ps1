@@ -7,9 +7,9 @@ them again and stops with exit 1 if any are still listed (the remove call's succ
 setting is a separate resource that deleting the group may not cascade to. Then deletes the group, checks that it
 is gone and queries resources tagged runId=<id> (up to 6 times, 10 s apart), exiting 1 if any remain. Not covered:
 untagged resources outside the group, such as the shared NetworkWatcherRG. The run id comes from -RunId
-or out/run.json; run.json and the generated SSH key pair are removed only after a clean teardown, and only when run.json is
+or out/run.json, else the one run tagged project=green-is-not-proof in the current subscription; run.json and the generated SSH key pair are removed only after a clean teardown, and only when run.json is
 this run's (another run's record keeps its keys). The current subscription must
-equal the one in run.json (or the configured demo subscription when only -RunId is given). If the run's storage
+equal the one in run.json (or the configured demo subscription when there is no run.json for the run: a run found by -RunId or by tag). If the run's storage
 account is missing from the group (demo 1 deleted it), it recreates the account empty first, because a diagnostic setting
 it left behind can only be listed and removed through the account.
 .EXAMPLE
@@ -48,10 +48,7 @@ function Invoke-StopDemoRun {
         $sub = $ctx.Subscription.Id
 
         $runFile = Join-Path $OutDir 'run.json'
-        if (-not $RunId) {
-            if (-not (Test-Path $runFile)) { throw 'No -RunId given and no run.json found' }
-            $RunId = (Get-Content $runFile -Raw | ConvertFrom-Json).RunId
-        }
+        $RunId = Resolve-DemoRunId -OutDir $OutDir -RunId $RunId
         if ($RunId -notmatch '^\d{12}$') { throw "RunId must be 12 digits (yyyyMMddHHmm), got '$RunId'" }
         $rg = Get-DemoResourceGroupName -RunId $RunId
         $run = Read-DemoRun -OutDir $OutDir -RunId $RunId

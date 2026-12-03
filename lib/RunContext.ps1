@@ -118,6 +118,39 @@ function Read-DemoRun {
     $run
 }
 
+function Find-DemoRunIdByTag {
+    <#
+    .SYNOPSIS
+    Returns the runId tags of the resource groups tagged project=green-is-not-proof in the current subscription.
+    .EXAMPLE
+    Find-DemoRunIdByTag
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+    $groups = @(Get-AzResourceGroup -Tag @{ project = 'green-is-not-proof' })
+    [string[]]@($groups | Where-Object { $_.Tags -and $_.Tags['runId'] } | ForEach-Object { [string]$_.Tags['runId'] } | Sort-Object -Unique)
+}
+
+function Resolve-DemoRunId {
+    <#
+    .SYNOPSIS
+    Returns RunId, else the run id in out/run.json, else the one run found by tag in the current subscription; throws when none or several.
+    .EXAMPLE
+    $RunId = Resolve-DemoRunId -OutDir ./out
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$OutDir, [string]$RunId)
+    if ($RunId) { return $RunId }
+    $latest = Read-DemoRun -OutDir $OutDir
+    if ($latest) { return [string]$latest.RunId }
+    $ids = @(Find-DemoRunIdByTag)
+    if ($ids.Count -eq 1) { return $ids[0] }
+    if ($ids.Count -gt 1) { throw "No -RunId given, no run.json found and several tagged runs exist: $($ids -join ', '). Pass -RunId." }
+    throw 'No -RunId given and no run.json found'
+}
+
 function Test-DemoResourceGroup {
     <#
     .SYNOPSIS

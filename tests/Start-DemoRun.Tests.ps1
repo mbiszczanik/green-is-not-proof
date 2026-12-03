@@ -17,7 +17,7 @@ BeforeAll {
     function script:Initialize-Mock {
         $script:Calls = [System.Collections.Generic.List[object]]::new()
         $script:out = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-        Mock Get-AzContext { [pscustomobject]@{ Subscription = [pscustomobject]@{ Id = $script:Sub } } }
+        Mock Get-AzContext { [pscustomobject]@{ Subscription = [pscustomobject]@{ Id = $script:Sub; Name = 'sub-demo-test' } } }
         Mock Get-DemoExpectedSubscriptionId { $script:Sub }
         Mock Get-AzResourceGroup { throw 'ResourceGroupNotFound: Resource group could not be found.' }
         Mock Get-DemoRunCostEstimate { $script:Calls.Add(@{ Cmd = 'cost' }); [pscustomobject]@{ TotalEur = 0.1; Lines = @(); PriceDate = '2026-11-01' } }
@@ -85,6 +85,53 @@ Describe 'Invoke-StartDemoRun' {
     It 'the cost guard prices the rogue VM that New-RogueResource adds later' {
         $null = Invoke-StartDemoRun -RunId '202611181805' -OutDir $script:out 6>&1
         Should -Invoke Get-DemoRunCostEstimate -Times 1 -Exactly -ParameterFilter { @($Items.ArmSkuName) -contains 'Standard_B2ts_v2' }
+    }
+
+    It '-UseCurrentSubscription prints the name and masked id and uses the current subscription when none is configured' {
+        Mock Get-DemoExpectedSubscriptionId { '' }
+        Mock Get-AzContext { [pscustomobject]@{ Subscription = [pscustomobject]@{ Id = $script:Sub; Name = 'sub-demo-test' } } }
+        $res = @(Invoke-StartDemoRun -RunId '202611181805' -OutDir $script:out -UseCurrentSubscription 6>&1)
+        $res[-1] | Should -Be 0
+        $text = $res | Out-String
+        $text | Should -Match 'sub-demo-test'
+        $text | Should -Not -Match $script:Sub
+        $text | Should -Match '<sub>'
+        (Get-Content (Join-Path $script:out 'run.json') -Raw | ConvertFrom-Json).SubscriptionId | Should -Be $script:Sub
+    }
+
+    It '-UseCurrentSubscription accepts a configured subscription equal to the current one' {
+        $res = @(Invoke-StartDemoRun -RunId '202611181805' -OutDir $script:out -UseCurrentSubscription 6>&1)
+        $res[-1] | Should -Be 0
+    }
+
+    It '-UseCurrentSubscription refuses when the configured subscription differs and names both masked' {
+        $other = [guid]::NewGuid().ToString()
+        Mock Get-DemoExpectedSubscriptionId { $other }
+        $res = @(Invoke-StartDemoRun -RunId '202611181805' -OutDir $script:out -UseCurrentSubscription 6>&1)
+        $res[-1] | Should -Be 1
+        $text = $res | Out-String
+        $text | Should -Match '<sub>'
+        $text | Should -Match '<guid>'
+        $text | Should -Not -Match $script:Sub
+        $text | Should -Not -Match $other
+        Should -Invoke New-AzResourceGroup -Times 0 -Exactly
+    }
+
+    It 'without the switch and without a configured subscription it refuses and names both ways' {
+        Mock Get-DemoExpectedSubscriptionId { '' }
+        $res = @(Invoke-StartDemoRun -RunId '202611181805' -OutDir $script:out 6>&1)
+        $res[-1] | Should -Be 1
+        $text = $res | Out-String
+        $text | Should -Match 'GNP_SUBSCRIPTION_ID'
+        $text | Should -Match '-UseCurrentSubscription'
+        Should -Invoke New-AzResourceGroup -Times 0 -Exactly
+        Should -Invoke Get-DemoRunCostEstimate -Times 0 -Exactly
+    }
+
+    It 'without the switch a configured subscription that differs from the current one still refuses' {
+        Mock Get-DemoExpectedSubscriptionId { [guid]::NewGuid().ToString() }
+        (Invoke-StartDemoRun -RunId '202611181805' -OutDir $script:out 6>&1 | Select-Object -Last 1) | Should -Be 1
+        Should -Invoke New-AzResourceGroup -Times 0 -Exactly
     }
 
     It 'stops before any change when there is no Az context' {

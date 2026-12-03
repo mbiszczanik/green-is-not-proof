@@ -70,7 +70,11 @@ One-time local setup, once per clone and machine:
 
 1. Name the demo subscription: set the environment variable `GNP_SUBSCRIPTION_ID`, or put the id on the first
    line of `~/.config/green-is-not-proof/subscription.txt`. Setup, demos and teardown refuse to run when
-   the current Azure subscription is a different one (`Set-AzContext` first).
+   the current Azure subscription is a different one (`Set-AzContext` first). Without it, pass
+   `-UseCurrentSubscription` to `Start-DemoRun.ps1` to use the current subscription for that run; it refuses if a
+   configured one differs. Demos and teardown then use the subscription recorded in `out/run.json`. Where
+   `out/run.json` is missing (another checkout), `Stop-DemoRun.ps1` finds the one run in the current subscription
+   by its `project=green-is-not-proof` tag, and exits 1 listing the run ids if there are several.
 2. Create `~/.config/green-is-not-proof/deny.txt` with the tenant and organisation names that must never appear in
    the repository, one per line. The public-content check reads it; the file is never committed. CI reads the same
    list from the repository secret `GNP_DENY_LIST` (see Tests and CI).
