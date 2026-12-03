@@ -3,7 +3,7 @@
 Creates the rogue VM for demo 0, outside the declared deployment, in an existing demo run.
 .DESCRIPTION
 Run after scripts/Start-DemoRun.ps1, whose cost guard already priced this VM. Creates vm-traffic
-(Standard_B2ts_v2, Ubuntu 22.04, no public IP, boot diagnostics off, SSH key generated into out/) and its NIC in
+(Standard_B1s, Ubuntu 22.04, no public IP, boot diagnostics off, SSH key generated into out/) and its NIC in
 the run's subnet, with the run's canonical tags copied on, so a tag audit counts it as the project's own. Nothing
 here is part of infra/declared.bicep, so its deployment record does not list it. Needs out/run.json of the run.
 The VM gets a free auto-shutdown schedule 3 hours ahead (UTC), so a forgotten teardown stops paying for compute.
@@ -67,7 +67,7 @@ function Invoke-NewRogueResource {
         $secret = [securestring]::new()
         foreach ($c in ([guid]::NewGuid().ToString('N') + 'Aa1!').ToCharArray()) { $secret.AppendChar($c) }
         $cred = [pscredential]::new('demoadmin', $secret)
-        $vm = New-AzVMConfig -VMName $vmName -VMSize 'Standard_B2ts_v2'
+        $vm = New-AzVMConfig -VMName $vmName -VMSize 'Standard_B1s'
         $vm = Set-AzVMOperatingSystem -VM $vm -Linux -ComputerName $vmName -Credential $cred -DisablePasswordAuthentication
         $vm = Add-AzVMSshPublicKey -VM $vm -KeyData $pubKey -Path '/home/demoadmin/.ssh/authorized_keys'
         $vm = Set-AzVMSourceImage -VM $vm -PublisherName 'Canonical' -Offer '0001-com-ubuntu-server-jammy' -Skus '22_04-lts-gen2' -Version 'latest'

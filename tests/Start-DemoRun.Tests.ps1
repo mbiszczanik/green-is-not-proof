@@ -84,7 +84,7 @@ Describe 'Invoke-StartDemoRun' {
 
     It 'the cost guard prices the rogue VM that New-RogueResource adds later' {
         $null = Invoke-StartDemoRun -RunId '202611181805' -OutDir $script:out 6>&1
-        Should -Invoke Get-DemoRunCostEstimate -Times 1 -Exactly -ParameterFilter { @($Items.ArmSkuName) -contains 'Standard_B2ts_v2' }
+        Should -Invoke Get-DemoRunCostEstimate -Times 1 -Exactly -ParameterFilter { @($Items.ArmSkuName) -contains 'Standard_B1s' }
     }
 
     It 'stops before any change when there is no Az context' {

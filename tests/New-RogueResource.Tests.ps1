@@ -48,7 +48,7 @@ Describe 'Invoke-NewRogueResource' {
         Write-Run
         (Invoke-NewRogueResource -OutDir $script:out 6>&1 | Select-Object -Last 1) | Should -Be 0
         Should -Invoke New-AzNetworkInterface -Times 1 -Exactly -ParameterFilter { $SubnetId -eq 'snet-app-id' -and $Name -eq 'vm-traffic-nic' -and $Tag.runId -eq '202611181805' }
-        Should -Invoke New-AzVMConfig -Times 1 -Exactly -ParameterFilter { $VMSize -eq 'Standard_B2ts_v2' -and $VMName -eq 'vm-traffic' }
+        Should -Invoke New-AzVMConfig -Times 1 -Exactly -ParameterFilter { $VMSize -eq 'Standard_B1s' -and $VMName -eq 'vm-traffic' }
         Should -Invoke Set-AzVMBootDiagnostic -Times 1 -Exactly -ParameterFilter { $Disable }
         Should -Invoke New-AzVM -Times 1 -Exactly -ParameterFilter { $ResourceGroupName -eq 'rg-gnp-202611181805' -and $Tag.project -eq 'green-is-not-proof' }
         (Get-Content (Join-Path $script:out 'run.json') -Raw | ConvertFrom-Json).RogueVmName | Should -Be 'vm-traffic'
