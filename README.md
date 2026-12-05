@@ -134,20 +134,21 @@ Teardown leaves it on purpose: it is shared, and nothing in it is tagged with th
 
 The cost guard in `lib/CostGuard.ps1` prices the run from the Azure Retail Prices API before anything is
 created, and refuses to continue above the per-run limit of 2 EUR. Its live estimate on 2026-11-03 for
-`swedencentral` and 2 hours:
+`swedencentral` and 2 hours, taken with the previous VM size; the VM row now assumes the free tier, so the
+total is indicative until the guard prices a B1s run:
 
 | Item | Approx. EUR |
 | --- | --- |
-| VM Standard_B2ts_v2 | 0.02 |
+| VM Standard_B1s | free tier |
 | OS disk E4 | 0.01 |
 | Storage | 0.00 |
 | Log Analytics, 0.1 GB | 0.27 |
 | VM auto-shutdown schedule | no charge |
 | Total | 0.29376 |
 
-Standard_B1s had a capacity restriction in `swedencentral` and `northeurope` on 2026-11-03, and
-`Standard_B2ats_v2` failed allocation, so the rogue VM is a `Standard_B2ts_v2`. Change the size in
-`scripts/New-RogueResource.ps1` and `config/demo-resources.psd1` together if it is restricted too.
+The rogue VM uses `Standard_B1s`. The Azure free tier covers it only on an eligible subscription and within
+its monthly hours and its time limit; otherwise the VM is billed at the B1s rate. Keep the size in
+`scripts/New-RogueResource.ps1` and `config/demo-resources.psd1` aligned.
 
 The Log Analytics figure ignores the free 5 GB tier on purpose (conservative). Prices change; the guard reads them again on every run.
 
