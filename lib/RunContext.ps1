@@ -146,7 +146,7 @@ function Resolve-DemoRunId {
     $latest = Read-DemoRun -OutDir $OutDir
     if ($latest) { return [string]$latest.RunId }
     $ids = @(Find-DemoRunIdByTag)
-    if ($ids.Count -eq 1) { return $ids[0] }
+    if ($ids.Count -eq 1) { Write-Host "No -RunId and no run.json: found run $($ids[0]) by its project=green-is-not-proof tag in the current subscription."; return $ids[0] }
     if ($ids.Count -gt 1) { throw "No -RunId given, no run.json found and several tagged runs exist: $($ids -join ', '). Pass -RunId." }
     throw 'No -RunId given and no run.json found'
 }
