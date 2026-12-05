@@ -229,6 +229,35 @@ Describe 'Invoke-StartDemoRun' {
     }
 }
 
+Describe 'Start-DemoRun.ps1 run as a file' {
+    It '-UseCurrentSubscription reaches the run: it gets past the not-configured refusal' {
+        $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $dir
+        $wrapper = Join-Path $dir 'wrap.ps1'
+        $script = (Resolve-Path (Join-Path $PSScriptRoot '../scripts/Start-DemoRun.ps1')).Path
+        $stubs = @'
+param($Script, $OutDir)
+function Get-AzContext { [pscustomobject]@{ Subscription = [pscustomobject]@{ Id = 'sub-id-placeholder'; Name = 'sub-demo-test' } } }
+function Get-AzResourceGroup { throw 'ResourceGroupNotFound' }
+function New-AzResourceGroup { throw 'New-AzResourceGroup must not be reached' }
+function Invoke-RestMethod { throw 'offline stop' }
+& $Script -UseCurrentSubscription -OutDir $OutDir
+exit $LASTEXITCODE
+'@
+        Set-Content -LiteralPath $wrapper -Value $stubs
+        $saved = @{ GNP = $env:GNP_SUBSCRIPTION_ID; HOME = $env:HOME }
+        try {
+            $env:GNP_SUBSCRIPTION_ID = ''
+            $env:HOME = $dir
+            $text = (& pwsh -NoProfile -File $wrapper -Script $script -OutDir (Join-Path $dir 'out') 2>&1 | Out-String)
+        }
+        finally { $env:GNP_SUBSCRIPTION_ID = $saved.GNP; $env:HOME = $saved.HOME }
+        $text | Should -Match 'Using the current subscription'
+        $text | Should -Not -Match 'not configured'
+        $text | Should -Match 'offline stop'
+    }
+}
+
 Describe 'declared code' {
     It 'Start-DemoRun.ps1 calls no VM, NIC or other New-Az cmdlet outside the deployment' {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile("$PSScriptRoot/../scripts/Start-DemoRun.ps1", [ref]$null, [ref]$null)
