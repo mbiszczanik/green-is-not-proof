@@ -14,6 +14,7 @@ BeforeAll {
     $stubs = @{
         'Get-AzContext'                        = 'param()'
         'Get-AzResourceGroup'                  = '[CmdletBinding()] param($Name, $Tag)'
+        'Remove-AzStorageAccount'              = 'param($ResourceGroupName, $Name, [switch]$Force)'
         'New-AzStorageAccount'                 = 'param($ResourceGroupName, $Name, $Location, $SkuName, $Kind, $Tag)'
         'Get-AzResource'                       = 'param($ResourceGroupName, $TagName, $TagValue)'
         'Get-AzResourceGroupDeployment'        = 'param($ResourceGroupName, $Name)'
@@ -54,13 +55,13 @@ BeforeAll {
         $script:Res = $res
         Mock Get-AzContext { [pscustomobject]@{ Subscription = [pscustomobject]@{ Id = $script:Sub } } }
         Mock Get-DemoExpectedSubscriptionId { $script:Sub }
-        Mock Get-AzResourceGroup { if ($Tag) { $script:Groups } else { $script:Seen.Add($Name); [pscustomobject]@{ Location = 'swedencentral' } } }
+        Mock Get-AzResourceGroup { if ($Tag) { $script:Groups } else { $script:Seen.Add($Name); [pscustomobject]@{ Location = 'westeurope' } } }
         Mock Get-AzResource { $script:Seen.Add("$ResourceGroupName"); $script:Res }
         Mock Get-AzResourceGroupDeployment { $script:Seen.Add($ResourceGroupName); [pscustomobject]@{ ProvisioningState = 'Succeeded' } }
         Mock Get-AzResourceGroupDeploymentOperation { [pscustomobject]@{ TargetResource = $script:Res.Id } }
         Mock Get-AzDiagnosticSetting { $script:Seen.Add($ResourceId); [pscustomobject]@{ Name = 'diag-to-log' } }
         Mock Get-AzOperationalInsightsWorkspace { $script:Seen.Add($ResourceGroupName); [pscustomobject]@{ ProvisioningState = 'Succeeded' } }
-        Mock Get-AzVM { $script:Seen.Add($ResourceGroupName); [pscustomobject]@{ Name = $Name } }
+        Mock Get-AzVM { $script:Seen.Add($ResourceGroupName); [pscustomobject]@{ Name = $Name; Location = 'northeurope' } }
         Mock Set-AzVMExtension { $script:Seen.Add($ResourceGroupName); throw 'VMExtensionProvisioningError: exit status 1' }
         Mock Get-AzVMExtension { $script:Seen.Add($ResourceGroupName); [pscustomobject]@{ Name = 'gnp-failing-script'; ProvisioningState = 'Failed' } }
     }
@@ -82,7 +83,7 @@ Describe 'demo scripts with no -RunId and no run.json' {
         Mock New-AzStorageAccount { $script:Seen.Add("$ResourceGroupName in $Location") }
         $r = Invoke-Capture { Invoke-DiagnosticSettingLeftover -Step Recreate -OutDir $script:out }
         $r.Code | Should -Be 0
-        $script:Seen | Should -Contain "$($script:Rg) in swedencentral"
+        $script:Seen | Should -Contain "$($script:Rg) in westeurope"
     }
 
     It '<Name> exits 1 listing the run ids when several tagged runs exist, and reads nothing of either' -ForEach $script:Cases {
@@ -109,6 +110,7 @@ Describe 'demo scripts with no -RunId and no run.json' {
         $r.Code | Should -Be 1
         $r.Text | Should -Match 'not the demo subscription'
         $script:Seen.Count | Should -Be 0
+        Should -Invoke Get-AzResourceGroup -Times 0 -Exactly
     }
 
     It '<Name> pins to the subscription recorded in run.json, not the configured one' -ForEach $script:Cases {
@@ -125,5 +127,37 @@ Describe 'demo scripts with no -RunId and no run.json' {
         $r.Code | Should -Be 1
         $r.Text | Should -Match 'not configured'
         $script:Seen.Count | Should -Be 0
+        Should -Invoke Get-AzResourceGroup -Times 0 -Exactly
+    }
+
+    It 'the Delete step removes the storage account of a run found by tag' {
+        Mock Remove-AzStorageAccount { $script:Seen.Add("$ResourceGroupName $Name") }
+        $r = Invoke-Capture { Invoke-DiagnosticSettingLeftover -Step Delete -OutDir $script:out }
+        $r.Code | Should -Be 0
+        $script:Seen | Should -Contain "$($script:Rg) stgnp$($script:Id)"
+    }
+
+    It 'demo 5 puts the extension in the region of the VM of a run found by tag' {
+        $null = Invoke-Capture { Invoke-NewFailedExtension -OutDir $script:out -PollSeconds 0 }
+        Should -Invoke Set-AzVMExtension -Times 1 -Exactly -ParameterFilter { $Location -eq 'northeurope' }
+    }
+
+    It 'demo 5 changes nothing when the run found by tag has no VM' {
+        Mock Get-AzVM { throw 'ResourceNotFound' }
+        $r = Invoke-Capture { Invoke-NewFailedExtension -OutDir $script:out -PollSeconds 0 }
+        $r.Code | Should -Be 1
+        Should -Invoke Set-AzVMExtension -Times 0 -Exactly
+    }
+
+    It 'with -RunId and no run.json, nothing is created: <Name>' -ForEach @(
+        @{ Name = 'Recreate'; Run = { Invoke-DiagnosticSettingLeftover -Step Recreate -RunId $script:Id -OutDir $script:out } }
+        @{ Name = 'New-FailedExtension'; Run = { Invoke-NewFailedExtension -RunId $script:Id -OutDir $script:out -PollSeconds 0 } }
+    ) {
+        Mock New-AzStorageAccount { }
+        $r = Invoke-Capture $Run
+        $r.Code | Should -Be 1
+        $r.Text | Should -Match 'run\.json'
+        Should -Invoke New-AzStorageAccount -Times 0 -Exactly
+        Should -Invoke Set-AzVMExtension -Times 0 -Exactly
     }
 }

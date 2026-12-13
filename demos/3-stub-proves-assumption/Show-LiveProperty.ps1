@@ -40,10 +40,13 @@ function Invoke-ShowLiveProperty {
         if (-not $ctx) { Write-Host 'Run Connect-AzAccount first'; return 1 }
         $sub = $ctx.Subscription.Id
 
+        $byTag = -not $RunId -and -not (Test-Path -LiteralPath (Join-Path $OutDir 'run.json'))
+        # The tag search reads Azure, so the guard goes first.
+        if ($byTag) { Assert-DemoRunSubscription -Run $null -Current $sub }
         try { $RunId = Resolve-DemoRunId -RunId $RunId -OutDir $OutDir }
         catch {
             if ($_.Exception.Message -ne 'No -RunId given and no run.json found') { throw }
-            throw "No -RunId given and no run.json found in $OutDir; no resource group tagged project=green-is-not-proof in the current subscription either. Pass -RunId."
+            throw "No -RunId given and no run.json found; no resource group tagged project=green-is-not-proof in the current subscription either. Pass -RunId."
         }
         if ($RunId -notmatch '^\d{12}$') { throw "RunId must be 12 digits (yyyyMMddHHmm), got '$RunId'" }
         # A run.json from another run is no record of this one; the configured demo subscription pins it, as in teardown.

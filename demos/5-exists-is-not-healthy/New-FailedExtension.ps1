@@ -46,19 +46,21 @@ function Invoke-NewFailedExtension {
         if (-not $ctx) { Write-Host 'Run Connect-AzAccount first'; return 1 }
         $sub = $ctx.Subscription.Id
 
-        $hadRunFile = Test-Path -LiteralPath (Join-Path $OutDir 'run.json')
+        $byTag = -not $RunId -and -not (Test-Path -LiteralPath (Join-Path $OutDir 'run.json'))
+        # The tag search reads Azure, so the guard goes first.
+        if ($byTag) { Assert-DemoRunSubscription -Run $null -Current $sub }
         try { $RunId = Resolve-DemoRunId -RunId $RunId -OutDir $OutDir }
         catch {
             if ($_.Exception.Message -ne 'No -RunId given and no run.json found') { throw }
-            throw "No -RunId given and no run.json found in $OutDir; no resource group tagged project=green-is-not-proof in the current subscription either. Pass -RunId."
+            throw "No -RunId given and no run.json found; no resource group tagged project=green-is-not-proof in the current subscription either. Pass -RunId."
         }
         $run = Read-DemoRun -OutDir $OutDir -RunId $RunId
         Assert-DemoRunSubscription -Run $run -Current $sub
-        if (-not $run -and -not $hadRunFile) {
-            # Found by tag: no record, so read the group and the VM the record would have named.
+        if ($byTag) {
+            # Found by tag: no record, so read the VM the record would have named.
             $rgName = Get-DemoResourceGroupName -RunId $RunId
-            $null = Get-AzVM -ResourceGroupName $rgName -Name 'vm-traffic' -ErrorAction Stop
-            $run = [pscustomobject]@{ RunId = $RunId; ResourceGroup = $rgName; Location = (Get-AzResourceGroup -Name $rgName -ErrorAction Stop).Location; RogueVmName = 'vm-traffic' }
+            $vmFound = Get-AzVM -ResourceGroupName $rgName -Name 'vm-traffic' -ErrorAction Stop
+            $run = [pscustomobject]@{ RunId = $RunId; ResourceGroup = $rgName; Location = $vmFound.Location; RogueVmName = 'vm-traffic' }
         }
         if (-not $run) { throw 'No run.json for this run' }
         if (-not ($run.PSObject.Properties['RogueVmName'] -and $run.RogueVmName)) { throw 'The run has no VM. Run scripts/New-RogueResource.ps1 first.' }
