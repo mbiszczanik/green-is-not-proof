@@ -245,13 +245,14 @@ function Invoke-RestMethod { throw 'offline stop' }
 exit $LASTEXITCODE
 '@
         Set-Content -LiteralPath $wrapper -Value $stubs
-        $saved = @{ GNP = $env:GNP_SUBSCRIPTION_ID; HOME = $env:HOME }
+        $saved = @{ GNP = $env:GNP_SUBSCRIPTION_ID; HOME = $env:HOME; USERPROFILE = $env:USERPROFILE }
         try {
             $env:GNP_SUBSCRIPTION_ID = ''
-            $env:HOME = $dir
+            # The child's $HOME comes from HOME on Linux and from USERPROFILE on Windows.
+            $env:HOME = $env:USERPROFILE = $dir
             $text = (& pwsh -NoProfile -File $wrapper -Script $script -OutDir (Join-Path $dir 'out') 2>&1 | Out-String)
         }
-        finally { $env:GNP_SUBSCRIPTION_ID = $saved.GNP; $env:HOME = $saved.HOME }
+        finally { $env:GNP_SUBSCRIPTION_ID = $saved.GNP; $env:HOME = $saved.HOME; $env:USERPROFILE = $saved.USERPROFILE }
         $text | Should -Match 'Using the current subscription'
         $text | Should -Not -Match 'not configured'
         $text | Should -Match 'offline stop'
