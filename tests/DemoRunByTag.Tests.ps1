@@ -14,6 +14,7 @@ BeforeAll {
     $stubs = @{
         'Get-AzContext'                        = 'param()'
         'Get-AzResourceGroup'                  = '[CmdletBinding()] param($Name, $Tag)'
+        'New-AzStorageAccount'                 = 'param($ResourceGroupName, $Name, $Location, $SkuName, $Kind, $Tag)'
         'Get-AzResource'                       = 'param($ResourceGroupName, $TagName, $TagValue)'
         'Get-AzResourceGroupDeployment'        = 'param($ResourceGroupName, $Name)'
         'Get-AzResourceGroupDeploymentOperation' = 'param($ResourceGroupName, $DeploymentName)'
@@ -77,6 +78,13 @@ Describe 'demo scripts with no -RunId and no run.json' {
         if ($ReadsRg) { ($script:Seen -join ' ') | Should -Match $script:Rg }
     }
 
+    It 'the Recreate step takes the location from the resource group of a run found by tag' {
+        Mock New-AzStorageAccount { $script:Seen.Add("$ResourceGroupName in $Location") }
+        $r = Invoke-Capture { Invoke-DiagnosticSettingLeftover -Step Recreate -OutDir $script:out }
+        $r.Code | Should -Be 0
+        $script:Seen | Should -Contain "$($script:Rg) in swedencentral"
+    }
+
     It '<Name> exits 1 listing the run ids when several tagged runs exist, and reads nothing of either' -ForEach $script:Cases {
         Initialize-Mock @('202611181805', '202611191000')
         $r = Invoke-Capture $Run
@@ -97,6 +105,14 @@ Describe 'demo scripts with no -RunId and no run.json' {
 
     It '<Name> keeps the subscription guard for a run found by tag' -ForEach $script:Cases {
         Mock Get-DemoExpectedSubscriptionId { [guid]::NewGuid().ToString() }
+        $r = Invoke-Capture $Run
+        $r.Code | Should -Be 1
+        $r.Text | Should -Match 'not the demo subscription'
+        $script:Seen.Count | Should -Be 0
+    }
+
+    It '<Name> pins to the subscription recorded in run.json, not the configured one' -ForEach $script:Cases {
+        @{ RunId = $script:Id; SubscriptionId = [guid]::NewGuid().ToString() } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $script:out 'run.json')
         $r = Invoke-Capture $Run
         $r.Code | Should -Be 1
         $r.Text | Should -Match 'not the demo subscription'
