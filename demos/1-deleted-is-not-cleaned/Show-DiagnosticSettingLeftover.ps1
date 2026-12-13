@@ -6,7 +6,7 @@ One step per run, one masked line each, so the speaker advances on stage: Show, 
 Show and Verify print the tool versions first.
 Verify is the preparation check, not a stage step: after Recreate it exits 1 unless diag-to-log is listed on the new account.
 Uses the run's storage account and its diag-to-log setting on the blob service. Needs a run from
-scripts/Start-DemoRun.ps1 (-RunId, else out/run.json). Creates nothing beyond the run's own account.
+scripts/Start-DemoRun.ps1 (-RunId, else out/run.json, else the one run tagged project=green-is-not-proof). Creates nothing beyond the run's own account.
 The current subscription must match the run's (run.json) or the configured demo subscription.
 .EXAMPLE
 ./demos/1-deleted-is-not-cleaned/Show-DiagnosticSettingLeftover.ps1 -Step Delete
@@ -46,10 +46,10 @@ function Invoke-DiagnosticSettingLeftover {
         if (-not $ctx) { Write-Host 'Run Connect-AzAccount first'; return 1 }
         $sub = $ctx.Subscription.Id
 
-        if (-not $RunId) {
-            $latest = Read-DemoRun -OutDir $OutDir
-            if (-not $latest) { throw 'No -RunId given and no run.json found' }
-            $RunId = $latest.RunId
+        try { $RunId = Resolve-DemoRunId -RunId $RunId -OutDir $OutDir }
+        catch {
+            if ($_.Exception.Message -ne 'No -RunId given and no run.json found') { throw }
+            throw "No -RunId given and no run.json found in $OutDir; no resource group tagged project=green-is-not-proof in the current subscription either. Pass -RunId."
         }
         if ($RunId -notmatch '^\d{12}$') { throw "RunId must be 12 digits (yyyyMMddHHmm), got '$RunId'" }
         # A run.json from another run is no record of this one; the configured demo subscription pins it, as in teardown.
@@ -70,14 +70,16 @@ function Invoke-DiagnosticSettingLeftover {
                 "Deleted storage account ${name}: OK"
             }
             'Recreate' {
-                if (-not ($run -and $run.PSObject.Properties['Location'] -and $run.Location)) { throw 'run.json has no Location for this run' }
+                $location = if ($run -and $run.PSObject.Properties['Location'] -and $run.Location) { $run.Location }
+                elseif (-not $run -and -not (Test-Path -LiteralPath (Join-Path $OutDir 'run.json'))) { (Get-AzResourceGroup -Name $rg -ErrorAction Stop).Location }
+                if (-not $location) { throw 'run.json has no Location for this run' }
                 $tag = Get-DemoTag -RunId $RunId
                 # Azure can hold a deleted account's name for a short while.
                 $maxRetries = 12
                 $told = $false
                 for ($i = 0; ; $i++) {
                     try {
-                        $null = New-AzStorageAccount -ResourceGroupName $rg -Name $name -Location $run.Location -SkuName Standard_LRS -Kind StorageV2 -Tag $tag
+                        $null = New-AzStorageAccount -ResourceGroupName $rg -Name $name -Location $location -SkuName Standard_LRS -Kind StorageV2 -Tag $tag
                         break
                     }
                     catch {

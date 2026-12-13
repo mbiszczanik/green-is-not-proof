@@ -2,7 +2,7 @@
 .SYNOPSIS
 Demo 3: reads the run's Log Analytics workspace live and prints the property the strict health check demands.
 .DESCRIPTION
-Needs a run from scripts/Start-DemoRun.ps1 (-RunId, else out/run.json). Prints the masked property value
+Needs a run from scripts/Start-DemoRun.ps1 (-RunId, else out/run.json, else the one run tagged project=green-is-not-proof). Prints the masked property value
 (or "(empty)"), the ProvisioningState (or "(missing)") and the verdict. It reports; it is not a gate, so it
 exits 0 on a read. It describes one read of one workspace at one moment, nothing more.
 .EXAMPLE
@@ -40,10 +40,10 @@ function Invoke-ShowLiveProperty {
         if (-not $ctx) { Write-Host 'Run Connect-AzAccount first'; return 1 }
         $sub = $ctx.Subscription.Id
 
-        if (-not $RunId) {
-            $latest = Read-DemoRun -OutDir $OutDir
-            if (-not $latest) { throw 'No -RunId given and no run.json found' }
-            $RunId = $latest.RunId
+        try { $RunId = Resolve-DemoRunId -RunId $RunId -OutDir $OutDir }
+        catch {
+            if ($_.Exception.Message -ne 'No -RunId given and no run.json found') { throw }
+            throw "No -RunId given and no run.json found in $OutDir; no resource group tagged project=green-is-not-proof in the current subscription either. Pass -RunId."
         }
         if ($RunId -notmatch '^\d{12}$') { throw "RunId must be 12 digits (yyyyMMddHHmm), got '$RunId'" }
         # A run.json from another run is no record of this one; the configured demo subscription pins it, as in teardown.

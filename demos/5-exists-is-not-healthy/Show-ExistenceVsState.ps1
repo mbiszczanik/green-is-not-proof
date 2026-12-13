@@ -2,7 +2,7 @@
 .SYNOPSIS
 Demo 5, on stage: reads the failing extension and prints an existence check (passes) and a state check (fails).
 .DESCRIPTION
-Needs the extension from New-FailedExtension.ps1 (-RunId, else out/run.json). The existence check passes when the
+Needs the extension from New-FailedExtension.ps1 (-RunId, else out/run.json, else the one run tagged project=green-is-not-proof). The existence check passes when the
 read returns the extension. The state check passes only for ProvisioningState Succeeded; a missing or blank state
 never passes. The plain run is the on-stage run. Exit code: 0 only when the state check passes; 1 when it fails (any
 state but Succeeded), when the extension is missing, or when the read could not run (the output then says "The check
@@ -83,11 +83,21 @@ function Invoke-ShowExistenceVsState {
         if (-not $ctx) { Write-Host 'Run Connect-AzAccount first. The check did not run.'; return 1 }
         $sub = $ctx.Subscription.Id
 
-        $runFile = Join-Path $OutDir 'run.json'
-        if (-not (Test-Path $runFile) -and -not $RunId) { throw 'No -RunId given and no run.json found' }
+        $hadRunFile = Test-Path -LiteralPath (Join-Path $OutDir 'run.json')
+        try { $RunId = Resolve-DemoRunId -RunId $RunId -OutDir $OutDir }
+        catch {
+            if ($_.Exception.Message -ne 'No -RunId given and no run.json found') { throw }
+            throw "No -RunId given and no run.json found in $OutDir; no resource group tagged project=green-is-not-proof in the current subscription either. Pass -RunId."
+        }
         $run = Read-DemoRun -OutDir $OutDir -RunId $RunId
-        if (-not $run) { throw 'No run.json for this run' }
         Assert-DemoRunSubscription -Run $run -Current $sub
+        if (-not $run -and -not $hadRunFile) {
+            # Found by tag: no record, so read the group and the VM the record would have named.
+            $rgName = Get-DemoResourceGroupName -RunId $RunId
+            $null = Get-AzVM -ResourceGroupName $rgName -Name 'vm-traffic' -ErrorAction Stop
+            $run = [pscustomobject]@{ RunId = $RunId; ResourceGroup = $rgName; Location = (Get-AzResourceGroup -Name $rgName -ErrorAction Stop).Location; RogueVmName = 'vm-traffic' }
+        }
+        if (-not $run) { throw 'No run.json for this run' }
         if (-not ($run.PSObject.Properties['RogueVmName'] -and $run.RogueVmName)) { throw 'The run has no VM. Run scripts/New-RogueResource.ps1 first.' }
 
         try {
