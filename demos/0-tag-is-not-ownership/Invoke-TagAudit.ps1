@@ -3,7 +3,7 @@
 Demo 0, the green: lists resources carrying the project tags and reports OK.
 .DESCRIPTION
 Looks only at tags, never at the deployment record. The rogue VM carries the tags, so the audit passes.
-RunId comes from -RunId or out/run.json.
+RunId comes from -RunId, out/run.json, or the one run tagged project=green-is-not-proof.
 .EXAMPLE
 ./demos/0-tag-is-not-ownership/Invoke-TagAudit.ps1
 #>
@@ -35,7 +35,14 @@ function Invoke-TagAudit {
         $ctx = Get-AzContext
         if (-not $ctx) { Write-Host 'Run Connect-AzAccount first'; return 1 }
         $sub = $ctx.Subscription.Id
-        $RunId = Resolve-AuditRunId -RunId $RunId -OutDir $OutDir
+        $byTag = -not $RunId -and -not (Test-Path -LiteralPath (Join-Path $OutDir 'run.json'))
+        # The tag search reads Azure, so the guard goes first.
+        if ($byTag) { Assert-DemoRunSubscription -Run $null -Current $sub }
+        try { $RunId = Resolve-DemoRunId -RunId $RunId -OutDir $OutDir }
+        catch {
+            if ($_.Exception.Message -ne 'No -RunId given and no run.json found') { throw }
+            throw "No -RunId given and no run.json found; no resource group tagged project=green-is-not-proof in the current subscription either. Pass -RunId."
+        }
         Assert-DemoRunSubscription -Run (Read-DemoRun -OutDir $OutDir -RunId $RunId) -Current $sub
         $found = @(Get-AzResource -TagName 'project' -TagValue 'green-is-not-proof' |
                 Where-Object { $_.Tags -and $_.Tags['runId'] -eq $RunId })
