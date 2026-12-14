@@ -128,6 +128,16 @@ Describe 'Invoke-StopDemoRun' {
         Should -Invoke Remove-AzResourceGroup -Times 1 -Exactly -ParameterFilter { $Name -eq 'rg-gnp-202611181805' }
     }
 
+    It 'says the run was found by its tag, naming the run id, before it deletes' {
+        Mock Get-AzResourceGroup { if ($Tag) { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } } elseif ($script:RgGone) { throw 'ResourceGroupNotFound: Resource group could not be found.' } else { [pscustomobject]@{ Location = 'swedencentral' } } }
+        Mock Remove-AzResourceGroup { Write-Host 'DELETE-CALLED'; $script:RgGone = $true }
+        $lines = @(Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1 | ForEach-Object { [string]$_ })
+        $lines[-1] | Should -Be '0'
+        $found = @($lines | Where-Object { $_ -match 'found run 202611181805 by its .*tag' })
+        $found.Count | Should -Be 1
+        [array]::IndexOf($lines, $found[0]) | Should -BeLessThan ([array]::IndexOf($lines, 'DELETE-CALLED'))
+    }
+
     It 'deletes nothing for a run found only by tag when the configured subscription differs' {
         Mock Get-AzResourceGroup { $(if ($Tag) { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } } else { [pscustomobject]@{ Location = 'swedencentral' } }) }
         Mock Get-DemoExpectedSubscriptionId { [guid]::NewGuid().ToString() }
@@ -335,6 +345,15 @@ Describe 'Invoke-StopDemoRun' {
         $out = @(Invoke-StopDemoRun -PollDelaySeconds 0 -RunId '202611181805' -OutDir $script:out 6>&1)
         $out[-1] | Should -Be 1
         Should -Invoke New-AzStorageAccount -Times 13 -Exactly
+        Should -Invoke Remove-AzResourceGroup -Times 0
+    }
+
+    It 'an error that says in use but not that the name is held stops at once' {
+        Mock Get-AzResource { if ($ResourceGroupName) { @([pscustomobject]@{ Name = 'vnet-gnp'; ResourceId = '/v'; ResourceType = 'Microsoft.Network/virtualNetworks' }) } else { @() } }
+        Mock New-AzStorageAccount { throw 'The subnet is in use by another resource' }
+        $out = @(Invoke-StopDemoRun -PollDelaySeconds 0 -RunId '202611181805' -OutDir $script:out 6>&1)
+        $out[-1] | Should -Be 1
+        Should -Invoke New-AzStorageAccount -Times 1 -Exactly
         Should -Invoke Remove-AzResourceGroup -Times 0
     }
 

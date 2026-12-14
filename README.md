@@ -74,7 +74,9 @@ One-time local setup, once per clone and machine:
    `-UseCurrentSubscription` to `Start-DemoRun.ps1` to use the current subscription for that run; it refuses if a
    configured one differs. Demos and teardown then use the subscription recorded in `out/run.json`. Where
    `out/run.json` is missing (another checkout), `Stop-DemoRun.ps1` finds the one run in the current subscription
-   by its `project=green-is-not-proof` tag, and exits 1 listing the run ids if there are several.
+   by its `project=green-is-not-proof` tag (and says so before it deletes), and exits 1 listing the run ids if there
+   are several. Teardown of a run found only by its tag needs a configured demo subscription (`GNP_SUBSCRIPTION_ID`
+   or `subscription.txt`); without one it refuses.
 2. Create `~/.config/green-is-not-proof/deny.txt` with the tenant and organisation names that must never appear in
    the repository, one per line. The public-content check reads it; the file is never committed. CI reads the same
    list from the repository secret `GNP_DENY_LIST` (see Tests and CI).

@@ -71,7 +71,7 @@ function Invoke-StopDemoRun {
                         break
                     }
                     catch {
-                        if ($_.Exception.Message -notmatch 'StorageAccountAlreadyTaken|AlreadyExists|already taken|in use') { throw }
+                        if ($_.Exception.Message -notmatch 'StorageAccountAlreadyTaken|AlreadyExists|already taken') { throw }
                         if ($i -ge $maxRetries) { throw "name $storageName still held by Azure after $($maxRetries * $PollDelaySeconds) s, run the teardown again shortly" }
                         if ($PollDelaySeconds -gt 0) { Start-Sleep -Seconds $PollDelaySeconds }
                     }
