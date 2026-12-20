@@ -22,7 +22,8 @@ function Invoke-Step {
     param([string]$Name, [scriptblock]$Body)
     Write-Host "== $Name"
     $global:LASTEXITCODE = 0
-    try { & $Body } catch { Write-Host "$Name threw: $($_.Exception.Message)"; return $false }
+    # Out-Host: the step's output would otherwise join the return value and turn $false into a truthy array.
+    try { & $Body | Out-Host } catch { Write-Host "$Name threw: $($_.Exception.Message)"; return $false }
     if ($LASTEXITCODE -ne 0) { Write-Host "$Name failed (exit $LASTEXITCODE)"; return $false }
     return $true
 }
@@ -31,7 +32,7 @@ $steps = [ordered]@{}
 if ($Lane -eq 'Full') {
     $steps['Pester'] = { & ./tools/Invoke-CiPester.ps1 -Path ./tests }
     $steps['PSScriptAnalyzer'] = {
-        Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
+        Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -ErrorAction Stop
         $f = Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 |
             Where-Object { $_.Severity -in 'Warning', 'Error' }
         if ($f) { $f | Format-Table -AutoSize | Out-String | Write-Host; $global:LASTEXITCODE = 1 }
@@ -43,8 +44,9 @@ if ($Lane -eq 'Full') {
         $bicep = Get-Command bicep -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($bicep) {
             $ver = (& $bicep.Source --version 2>&1 | Out-String).Trim()
-            if ($ver -notmatch "version $([regex]::Escape($pin))\b") {
-                Write-Host "Bicep CLI on PATH is '$ver', not $pin"; $global:LASTEXITCODE = 1; return
+            # The exit code is read here: the lint below would overwrite it.
+            if ($LASTEXITCODE -ne 0 -or $ver -notmatch "version $([regex]::Escape($pin))\b") {
+                Write-Host "Bicep CLI on PATH is '$ver' (exit $LASTEXITCODE), not $pin"; $global:LASTEXITCODE = 1; return
             }
             $out = & $bicep.Source lint infra/declared.bicep 2>&1 | Out-String
         } else {
@@ -71,7 +73,7 @@ if ($Lane -eq 'Full') {
     }
 } else {
     $steps['PSScriptAnalyzer'] = {
-        Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
+        Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -ErrorAction Stop
         $f = Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 |
             Where-Object { $_.Severity -in 'Warning', 'Error' }
         if ($f) { $f | Format-Table -AutoSize | Out-String | Write-Host; $global:LASTEXITCODE = 1 }
