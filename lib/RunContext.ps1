@@ -105,7 +105,7 @@ function Assert-DemoRunSubscription {
 function Read-DemoRun {
     <#
     .SYNOPSIS
-    Returns the run.json record under OutDir when it exists and matches RunId (or no RunId is given); else $null.
+    Returns the run.json record under OutDir when it holds one and matches RunId (or no RunId is given); else $null.
     .EXAMPLE
     Read-DemoRun -OutDir ./out -RunId 202611181805
     #>
@@ -114,7 +114,8 @@ function Read-DemoRun {
     $file = Join-Path $OutDir 'run.json'
     if (-not (Test-Path -LiteralPath $file)) { return $null }
     $run = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
-    if ($RunId -and $run.RunId -ne $RunId) { return $null }
+    # An empty file is no record; StrictMode would throw on reading a property of it.
+    if (-not $run -or ($RunId -and $run.RunId -ne $RunId)) { return $null }
     $run
 }
 

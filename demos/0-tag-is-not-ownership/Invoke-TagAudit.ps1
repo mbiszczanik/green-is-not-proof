@@ -35,7 +35,7 @@ function Invoke-TagAudit {
         $ctx = Get-AzContext
         if (-not $ctx) { Write-Host 'Run Connect-AzAccount first'; return 1 }
         $sub = $ctx.Subscription.Id
-        $byTag = -not $RunId -and -not (Test-Path -LiteralPath (Join-Path $OutDir 'run.json'))
+        $byTag = -not $RunId -and -not (Read-DemoRun -OutDir $OutDir)
         # The tag search reads Azure, so the guard goes first.
         if ($byTag) { Assert-DemoRunSubscription -Run $null -Current $sub }
         try { $RunId = Resolve-DemoRunId -RunId $RunId -OutDir $OutDir }

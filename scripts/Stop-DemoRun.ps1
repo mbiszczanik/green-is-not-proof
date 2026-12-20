@@ -48,6 +48,8 @@ function Invoke-StopDemoRun {
         $sub = $ctx.Subscription.Id
 
         $runFile = Join-Path $OutDir 'run.json'
+        # The tag search reads Azure, so the guard goes first.
+        if (-not $RunId -and -not (Read-DemoRun -OutDir $OutDir)) { Assert-DemoRunSubscription -Run $null -Current $sub }
         $RunId = Resolve-DemoRunId -OutDir $OutDir -RunId $RunId
         if ($RunId -notmatch '^\d{12}$') { throw "RunId must be 12 digits (yyyyMMddHHmm), got '$RunId'" }
         $rg = Get-DemoResourceGroupName -RunId $RunId
@@ -123,8 +125,8 @@ function Invoke-StopDemoRun {
 
         $foreign = $false
         if (Test-Path $runFile) {
-            $rec = Get-Content $runFile -Raw | ConvertFrom-Json
-            if ($rec.RunId -eq $RunId) { Remove-Item $runFile -Force }
+            $rec = Read-DemoRun -OutDir $OutDir
+            if (-not $rec -or $rec.RunId -eq $RunId) { Remove-Item $runFile -Force }
             else { $foreign = $true }
         }
         # The key pair belongs to the run that wrote run.json; another run's record keeps its keys.

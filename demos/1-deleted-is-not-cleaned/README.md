@@ -49,7 +49,9 @@ success shows that the child is gone, which is why the check lists it.
 ## Before the talk
 
 Run `scripts/Start-DemoRun.ps1`. It creates the storage account with the diagnostic setting `diag-to-log`
-and writes `out/run.json`, which every step reads (or pass `-RunId`).
+and writes `out/run.json`, which every step reads (or pass `-RunId`). Where neither is there, a step takes the one run
+tagged `project=green-is-not-proof` in the configured demo subscription, and exits 1 if there are several or none.
+`-Step Recreate` refuses `-RunId` without that run's `out/run.json`, because it needs the location.
 
 ## On stage
 

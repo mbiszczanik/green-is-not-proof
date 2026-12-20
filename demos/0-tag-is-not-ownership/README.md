@@ -126,7 +126,9 @@ flag it too.
 3. State what the comparison does: it detects resources the deployment record does not list. It does not say who
    made them, and a green tag audit never could.
 
-Both scripts accept `-RunId` (otherwise they read `out/run.json`) and `-OutDir`. The subscription id is masked in output.
+Both scripts accept `-RunId` and `-OutDir`. Without `-RunId` they read `out/run.json`; where it is missing or empty,
+they take the one run tagged `project=green-is-not-proof` in the configured demo subscription, and exit 1 if there are
+several or none. The subscription id is masked in output.
 
 ## Further reading
 

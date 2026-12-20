@@ -149,6 +149,25 @@ Describe 'Invoke-StopDemoRun' {
         Should -Invoke New-AzStorageAccount -Times 0 -Exactly
     }
 
+    It 'checks the subscription before the tag search when run.json is missing or empty' {
+        Mock Get-DemoExpectedSubscriptionId { [guid]::NewGuid().ToString() }
+        foreach ($empty in $false, $true) {
+            if ($empty) { Set-Content -LiteralPath (Join-Path $script:out 'run.json') -Value '' -NoNewline }
+            $out = @(Invoke-StopDemoRun -PollDelaySeconds 0 -OutDir $script:out 6>&1)
+            $out[-1] | Should -Be 1
+            ($out | Out-String) | Should -Match 'not the demo subscription'
+        }
+        Should -Invoke Get-AzResourceGroup -Times 0 -Exactly
+    }
+
+    It 'tears down with -RunId and an empty run.json, and removes the empty file' {
+        Set-Content -LiteralPath (Join-Path $script:out 'run.json') -Value '' -NoNewline
+        $code = Invoke-StopDemoRun -PollDelaySeconds 0 -RunId '202611181805' -OutDir $script:out 6>&1 | Select-Object -Last 1
+        $code | Should -Be 0
+        Should -Invoke Remove-AzResourceGroup -Times 1 -Exactly
+        Test-Path (Join-Path $script:out 'run.json') | Should -BeFalse
+    }
+
     It 'deletes nothing for a run found only by tag when no demo subscription is configured' {
         Mock Get-AzResourceGroup { $(if ($Tag) { [pscustomobject]@{ Tags = @{ project = 'green-is-not-proof'; runId = '202611181805' } } } else { [pscustomobject]@{ Location = 'swedencentral' } }) }
         Mock Get-DemoExpectedSubscriptionId { '' }
