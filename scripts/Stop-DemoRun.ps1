@@ -8,7 +8,7 @@ setting is a separate resource that deleting the group may not cascade to. Then 
 is gone and queries resources tagged runId=<id> (up to 6 times, 10 s apart), exiting 1 if any remain. Not covered:
 untagged resources outside the group, such as the shared NetworkWatcherRG. The run id comes from -RunId
 or out/run.json, else the one run tagged project=green-is-not-proof in the current subscription; run.json and the generated SSH key pair are removed only after a clean teardown, and only when run.json is
-this run's (another run's record keeps its keys). The current subscription must
+this run's (another run's record keeps its keys, and so does an empty run.json, which is kept for manual removal). The current subscription must
 equal the one in run.json (or the configured demo subscription when there is no run.json for the run: a run found by -RunId or by tag). If the run's storage
 account is missing from the group (demo 1 deleted it), it recreates the account empty first, because a diagnostic setting
 it left behind can only be listed and removed through the account.
@@ -48,6 +48,8 @@ function Invoke-StopDemoRun {
         $sub = $ctx.Subscription.Id
 
         $runFile = Join-Path $OutDir 'run.json'
+        # The tag search reads Azure, so the guard goes first.
+        if (-not $RunId -and -not (Read-DemoRun -OutDir $OutDir)) { Assert-DemoRunSubscription -Run $null -Current $sub }
         $RunId = Resolve-DemoRunId -OutDir $OutDir -RunId $RunId
         if ($RunId -notmatch '^\d{12}$') { throw "RunId must be 12 digits (yyyyMMddHHmm), got '$RunId'" }
         $rg = Get-DemoResourceGroupName -RunId $RunId
@@ -121,17 +123,24 @@ function Invoke-StopDemoRun {
         }
         Write-Host "Resource group $rg gone; no resources tagged runId=$RunId in the subscription. Not covered: untagged resources outside the group."
 
-        $foreign = $false
+        $keepKeys = $false
         if (Test-Path $runFile) {
-            $rec = Get-Content $runFile -Raw | ConvertFrom-Json
-            if ($rec.RunId -eq $RunId) { Remove-Item $runFile -Force }
-            else { $foreign = $true }
+            $rec = Read-DemoRun -OutDir $OutDir
+            # The key pair belongs to the run that wrote run.json; another run's record keeps its keys.
+            if ($rec -and $rec.RunId -ne $RunId) {
+                $keepKeys = $true
+                Write-Host 'run.json belongs to another run; kept it and the SSH key pair in out/'
+            }
+            elseif (-not $rec) {
+                # An empty record does not say whose keys these are; the file stays so that a re-run keeps them too.
+                $keepKeys = $true
+                Write-Host 'run.json is empty; kept it and any SSH key pair in out/. Check whether the keys are still needed, then remove out/run.json by hand.'
+            }
+            else { Remove-Item $runFile -Force }
         }
-        # The key pair belongs to the run that wrote run.json; another run's record keeps its keys.
-        if ($foreign) { Write-Host 'run.json belongs to another run; kept it and the SSH key pair in out/' }
         # The VM it opened is gone; a key left in out/ is a credential with nothing to protect.
         foreach ($k in 'demo_key', 'demo_key.pub') {
-            if ($foreign) { break }
+            if ($keepKeys) { break }
             $kp = Join-Path $OutDir $k
             if (Test-Path -LiteralPath $kp) { Remove-Item -LiteralPath $kp -Force; Write-Host "Deleted out/$k" }
         }

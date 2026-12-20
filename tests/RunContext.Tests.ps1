@@ -82,6 +82,10 @@ Describe 'Read-DemoRun' {
         @{ RunId = '202611181805' } | ConvertTo-Json | Set-Content (Join-Path $TestDrive 'run.json')
         Read-DemoRun -OutDir $TestDrive -RunId '202611190000' | Should -BeNullOrEmpty
         Read-DemoRun -OutDir (Join-Path $TestDrive 'nope') | Should -BeNullOrEmpty
+        $empty = Join-Path $TestDrive 'empty'
+        $null = New-Item -ItemType Directory -Path $empty
+        Set-Content -LiteralPath (Join-Path $empty 'run.json') -Value '' -NoNewline
+        & { Set-StrictMode -Version Latest; Read-DemoRun -OutDir $empty -RunId '202611181805' } | Should -BeNullOrEmpty
     }
 }
 

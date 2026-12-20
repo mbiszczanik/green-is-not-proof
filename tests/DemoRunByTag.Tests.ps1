@@ -113,6 +113,50 @@ Describe 'demo scripts with no -RunId and no run.json' {
         Should -Invoke Get-AzResourceGroup -Times 0 -Exactly
     }
 
+    It '<Name> checks the subscription before the tag search when run.json is empty' -ForEach $script:Cases {
+        Mock Get-DemoExpectedSubscriptionId { [guid]::NewGuid().ToString() }
+        foreach ($content in '', "`n") {
+            Set-Content -LiteralPath (Join-Path $script:out 'run.json') -Value $content -NoNewline
+            $r = Invoke-Capture $Run
+            $r.Code | Should -Be 1
+            $r.Text | Should -Match 'not the demo subscription'
+        }
+        Should -Invoke Get-AzResourceGroup -Times 0 -Exactly
+    }
+
+    It '<Name> reads nothing when run.json is empty or broken and no demo subscription is configured' -ForEach $script:Cases {
+        Mock Get-DemoExpectedSubscriptionId { '' }
+        foreach ($content in '', '{ broken') {
+            Set-Content -LiteralPath (Join-Path $script:out 'run.json') -Value $content -NoNewline
+            (Invoke-Capture $Run).Code | Should -Be 1
+        }
+        Should -Invoke Get-AzResourceGroup -Times 0 -Exactly
+        $script:Seen.Count | Should -Be 0
+    }
+
+    It '<Name> chooses nothing on an empty run.json when several or no tagged runs exist' -ForEach $script:Cases {
+        foreach ($tagged in @('202611181805', '202611191000'), @()) {
+            Initialize-Mock $tagged
+            Set-Content -LiteralPath (Join-Path $script:out 'run.json') -Value '' -NoNewline
+            (Invoke-Capture $Run).Code | Should -Be 1
+            $script:Seen.Count | Should -Be 0
+        }
+    }
+
+    It '<Name> accepts the subscription recorded in run.json although the configured one differs' -ForEach $script:Cases {
+        Mock Get-DemoExpectedSubscriptionId { [guid]::NewGuid().ToString() }
+        @{ RunId = $script:Id; SubscriptionId = $script:Sub; ResourceGroup = $script:Rg; Location = 'westeurope'; RogueVmName = 'vm-traffic' } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $script:out 'run.json')
+        (Invoke-Capture $Run).Code | Should -Be 0
+    }
+
+    It '<Name> takes the run found by tag when run.json is empty' -ForEach $script:Cases {
+        Set-Content -LiteralPath (Join-Path $script:out 'run.json') -Value '' -NoNewline
+        $r = Invoke-Capture $Run
+        $r.Code | Should -Be 0
+        if ($ReadsRg) { ($script:Seen -join ' ') | Should -Match $script:Rg }
+    }
+
     It '<Name> pins to the subscription recorded in run.json, not the configured one' -ForEach $script:Cases {
         @{ RunId = $script:Id; SubscriptionId = [guid]::NewGuid().ToString() } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $script:out 'run.json')
         $r = Invoke-Capture $Run
