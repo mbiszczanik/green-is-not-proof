@@ -22,7 +22,8 @@ function Invoke-Step {
     param([string]$Name, [scriptblock]$Body)
     Write-Host "== $Name"
     $global:LASTEXITCODE = 0
-    try { & $Body } catch { Write-Host "$Name threw: $($_.Exception.Message)"; return $false }
+    # Out-Host: the step's output would otherwise join the return value and turn $false into a truthy array.
+    try { & $Body | Out-Host } catch { Write-Host "$Name threw: $($_.Exception.Message)"; return $false }
     if ($LASTEXITCODE -ne 0) { Write-Host "$Name failed (exit $LASTEXITCODE)"; return $false }
     return $true
 }
@@ -31,7 +32,7 @@ $steps = [ordered]@{}
 if ($Lane -eq 'Full') {
     $steps['Pester'] = { & ./tools/Invoke-CiPester.ps1 -Path ./tests }
     $steps['PSScriptAnalyzer'] = {
-        Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
+        Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -ErrorAction Stop
         $f = Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 |
             Where-Object { $_.Severity -in 'Warning', 'Error' }
         if ($f) { $f | Format-Table -AutoSize | Out-String | Write-Host; $global:LASTEXITCODE = 1 }
@@ -71,7 +72,7 @@ if ($Lane -eq 'Full') {
     }
 } else {
     $steps['PSScriptAnalyzer'] = {
-        Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
+        Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -ErrorAction Stop
         $f = Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 |
             Where-Object { $_.Severity -in 'Warning', 'Error' }
         if ($f) { $f | Format-Table -AutoSize | Out-String | Write-Host; $global:LASTEXITCODE = 1 }
