@@ -44,8 +44,9 @@ if ($Lane -eq 'Full') {
         $bicep = Get-Command bicep -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($bicep) {
             $ver = (& $bicep.Source --version 2>&1 | Out-String).Trim()
-            if ($ver -notmatch "version $([regex]::Escape($pin))\b") {
-                Write-Host "Bicep CLI on PATH is '$ver', not $pin"; $global:LASTEXITCODE = 1; return
+            # The exit code is read here: the lint below would overwrite it.
+            if ($LASTEXITCODE -ne 0 -or $ver -notmatch "version $([regex]::Escape($pin))\b") {
+                Write-Host "Bicep CLI on PATH is '$ver' (exit $LASTEXITCODE), not $pin"; $global:LASTEXITCODE = 1; return
             }
             $out = & $bicep.Source lint infra/declared.bicep 2>&1 | Out-String
         } else {
