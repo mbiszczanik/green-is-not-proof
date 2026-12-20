@@ -123,17 +123,23 @@ function Invoke-StopDemoRun {
         }
         Write-Host "Resource group $rg gone; no resources tagged runId=$RunId in the subscription. Not covered: untagged resources outside the group."
 
-        $foreign = $false
+        $keepKeys = $false
         if (Test-Path $runFile) {
             $rec = Read-DemoRun -OutDir $OutDir
-            if (-not $rec -or $rec.RunId -eq $RunId) { Remove-Item $runFile -Force }
-            else { $foreign = $true }
+            # The key pair belongs to the run that wrote run.json; another run's record keeps its keys.
+            if ($rec -and $rec.RunId -ne $RunId) {
+                $keepKeys = $true
+                Write-Host 'run.json belongs to another run; kept it and the SSH key pair in out/'
+            }
+            else {
+                # An empty record does not say whose keys these are, so they stay.
+                if (-not $rec) { $keepKeys = $true; Write-Host 'run.json was empty; removed it and kept any SSH key pair in out/' }
+                Remove-Item $runFile -Force
+            }
         }
-        # The key pair belongs to the run that wrote run.json; another run's record keeps its keys.
-        if ($foreign) { Write-Host 'run.json belongs to another run; kept it and the SSH key pair in out/' }
         # The VM it opened is gone; a key left in out/ is a credential with nothing to protect.
         foreach ($k in 'demo_key', 'demo_key.pub') {
-            if ($foreign) { break }
+            if ($keepKeys) { break }
             $kp = Join-Path $OutDir $k
             if (Test-Path -LiteralPath $kp) { Remove-Item -LiteralPath $kp -Force; Write-Host "Deleted out/$k" }
         }
