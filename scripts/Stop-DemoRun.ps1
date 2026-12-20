@@ -8,7 +8,7 @@ setting is a separate resource that deleting the group may not cascade to. Then 
 is gone and queries resources tagged runId=<id> (up to 6 times, 10 s apart), exiting 1 if any remain. Not covered:
 untagged resources outside the group, such as the shared NetworkWatcherRG. The run id comes from -RunId
 or out/run.json, else the one run tagged project=green-is-not-proof in the current subscription; run.json and the generated SSH key pair are removed only after a clean teardown, and only when run.json is
-this run's (another run's record keeps its keys). The current subscription must
+this run's (another run's record keeps its keys, and so does an empty run.json, which is kept for manual removal). The current subscription must
 equal the one in run.json (or the configured demo subscription when there is no run.json for the run: a run found by -RunId or by tag). If the run's storage
 account is missing from the group (demo 1 deleted it), it recreates the account empty first, because a diagnostic setting
 it left behind can only be listed and removed through the account.
@@ -131,11 +131,12 @@ function Invoke-StopDemoRun {
                 $keepKeys = $true
                 Write-Host 'run.json belongs to another run; kept it and the SSH key pair in out/'
             }
-            else {
-                # An empty record does not say whose keys these are, so they stay.
-                if (-not $rec) { $keepKeys = $true; Write-Host 'run.json was empty; removed it and kept any SSH key pair in out/' }
-                Remove-Item $runFile -Force
+            elseif (-not $rec) {
+                # An empty record does not say whose keys these are; the file stays so that a re-run keeps them too.
+                $keepKeys = $true
+                Write-Host 'run.json is empty; kept it and any SSH key pair in out/. Check whether the keys are still needed, then remove out/run.json by hand.'
             }
+            else { Remove-Item $runFile -Force }
         }
         # The VM it opened is gone; a key left in out/ is a credential with nothing to protect.
         foreach ($k in 'demo_key', 'demo_key.pub') {

@@ -160,14 +160,16 @@ Describe 'Invoke-StopDemoRun' {
         Should -Invoke Get-AzResourceGroup -Times 0 -Exactly
     }
 
-    It 'tears down with -RunId and an empty run.json, removes the empty file and keeps the SSH key pair' {
+    It 'run twice with -RunId and an empty run.json keeps the file and the SSH key pair and asks for manual removal' {
         Set-Content -LiteralPath (Join-Path $script:out 'run.json') -Value '' -NoNewline
         foreach ($f in 'demo_key', 'demo_key.pub') { Set-Content -LiteralPath (Join-Path $script:out $f) -Value 'k' }
-        $code = Invoke-StopDemoRun -PollDelaySeconds 0 -RunId '202611181805' -OutDir $script:out 6>&1 | Select-Object -Last 1
-        $code | Should -Be 0
+        foreach ($attempt in 1, 2) {
+            $res = @(Invoke-StopDemoRun -PollDelaySeconds 0 -RunId '202611181805' -OutDir $script:out 6>&1)
+            $res[-1] | Should -Be 0
+            ($res | Out-String) | Should -Match 'remove out/run\.json by hand'
+            foreach ($f in 'run.json', 'demo_key', 'demo_key.pub') { Test-Path (Join-Path $script:out $f) | Should -BeTrue -Because "$f after teardown $attempt" }
+        }
         Should -Invoke Remove-AzResourceGroup -Times 1 -Exactly
-        Test-Path (Join-Path $script:out 'run.json') | Should -BeFalse
-        foreach ($f in 'demo_key', 'demo_key.pub') { Test-Path (Join-Path $script:out $f) | Should -BeTrue -Because $f }
     }
 
     It 'deletes nothing for a run found only by tag when no demo subscription is configured' {

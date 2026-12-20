@@ -74,6 +74,15 @@ Describe 'Invoke-StartDemoRun' {
         (Get-Content (Join-Path $script:out 'run.json') -Raw | ConvertFrom-Json).ResourceGroup | Should -Be 'rg-gnp-202611181805'
     }
 
+    It 'refuses to start over an empty run.json and asks for manual removal' {
+        $null = New-Item -ItemType Directory -Force -Path $script:out
+        Set-Content -LiteralPath (Join-Path $script:out 'run.json') -Value '' -NoNewline
+        $res = @(Invoke-StartDemoRun -RunId '202611181805' -OutDir $script:out 6>&1)
+        $res[-1] | Should -Be 1
+        ($res | Out-String) | Should -Match 'remove out/run\.json by hand'
+        Should -Invoke New-AzResourceGroup -Times 0 -Exactly
+    }
+
     It 'over-budget estimate creates nothing' {
         Mock Get-DemoRunCostEstimate { [pscustomobject]@{ TotalEur = 5; Lines = @(); PriceDate = '2026-11-01' } }
         $res = Invoke-StartDemoRun -RunId '202611181805' -OutDir $script:out 6>&1

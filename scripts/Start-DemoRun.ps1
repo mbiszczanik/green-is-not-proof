@@ -62,8 +62,9 @@ function Invoke-StartDemoRun {
         if ($RunId -notmatch '^\d{12}$') { throw "RunId must be 12 digits (yyyyMMddHHmm), got '$RunId'" }
         $runFile = Join-Path $OutDir 'run.json'
         if (Test-Path -LiteralPath $runFile) {
-            $prev = (Get-Content -LiteralPath $runFile -Raw | ConvertFrom-Json).RunId
-            Write-Host "A previous run ($prev) was not torn down. Run scripts/Stop-DemoRun.ps1 first."
+            $prev = Read-DemoRun -OutDir $OutDir
+            if ($prev) { Write-Host "A previous run ($($prev.RunId)) was not torn down. Run scripts/Stop-DemoRun.ps1 first." }
+            else { Write-Host 'run.json is empty. Check that no earlier run is left, then remove out/run.json by hand.' }
             return 1
         }
 
